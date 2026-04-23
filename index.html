@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Шпаргалка (исправленная)</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 900px;
+            margin: 20px auto;
+            padding: 15px;
+            background: #f0f2f5;
+        }
+        .tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            border-bottom: 2px solid #ccc;
+            margin-bottom: 20px;
+        }
+        .tab-btn {
+            background: #e0e0e0;
+            border: none;
+            padding: 8px 16px;
+            font-size: 14px;
+            cursor: pointer;
+            border-radius: 8px 8px 0 0;
+            transition: 0.2s;
+        }
+        .tab-btn.active {
+            background: #fff;
+            border-bottom: 2px solid #fff;
+            margin-bottom: -2px;
+            font-weight: bold;
+            color: #0077ff;
+        }
+        .tab-content {
+            display: none;
+            background: #fff;
+            padding: 15px;
+            border-radius: 0 8px 8px 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            min-height: 250px;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        textarea {
+            width: 100%;
+            min-height: 250px;
+            padding: 12px;
+            font-size: 16px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-family: monospace;
+            resize: vertical;
+            box-sizing: border-box;
+        }
+        .actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        button {
+            background: #28a745;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button.copy-link {
+            background: #0077ff;
+        }
+        button.add-tab {
+            background: #6c757d;
+        }
+        .delete-tab {
+            margin-left: 8px;
+            color: red;
+            cursor: pointer;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <h2>📋 Моя шпаргалка</h2>
+    <p>Редактируй текст → нажимай «Скопировать ссылку» → отправь себе → открой на экзамене</p>
+
+    <div class="tabs" id="tabs-container"></div>
+    <div id="contents-container"></div>
+
+    <div class="actions">
+        <button class="add-tab" id="addTabBtn">+ Добавить вкладку</button>
+        <button class="copy-link" id="copyLinkBtn">🔗 Скопировать ссылку со всем текстом</button>
+    </div>
+
+    <script>
+        // Загружаем данные из URL-хеша или создаём пустые вкладки
+        function loadData() {
+            const hash = window.location.hash.slice(1);
+            if (hash) {
+                try {
+                    const decoded = atob(decodeURIComponent(hash));
+                    return JSON.parse(decoded);
+                } catch (e) {}
+            }
+            // Вкладки по умолчанию
+            return [
+                { id: 'tab1', name: 'Задача 1', text: '' },
+                { id: 'tab2', name: 'Задача 2', text: '' },
+                { id: 'tab3', name: 'Шпора', text: '' }
+            ];
+        }
+
+        // Тихое обновление хеша (без перезагрузки и без события hashchange)
+        function updateUrlHash(tabsData) {
+            const json = JSON.stringify(tabsData);
+            const encoded = encodeURIComponent(btoa(json));
+            history.replaceState(null, '', '#' + encoded);
+        }
+
+        let tabsData = loadData();
+
+        // Первичная отрисовка
+        function renderAll() {
+            const tabsContainer = document.getElementById('tabs-container');
+            const contentsContainer = document.getElementById('contents-container');
+            tabsContainer.innerHTML = '';
+            contentsContainer.innerHTML = '';
+
+            tabsData.forEach((tab, idx) => {
+                // Кнопка вкладки
+                const btn = document.createElement('button');
+                btn.className = 'tab-btn' + (idx === 0 ? ' active' : '');
+                btn.setAttribute('data-tab', tab.id);
+                btn.innerHTML = escapeHtml(tab.name) + 
+                    ' <span class="delete-tab" data-id="' + tab.id + '" title="Удалить">✖</span>';
+                btn.addEventListener('click', (e) => {
+                    if (e.target.classList.contains('delete-tab')) {
+                        e.stopPropagation();
+                        deleteTab(tab.id);
+                        return;
+                    }
+                    switchTab(tab.id);
+                });
+                tabsContainer.appendChild(btn);
+
+                // Содержимое вкладки
+                const contentDiv = document.createElement('div');
+                contentDiv.id = tab.id;
+                contentDiv.className = 'tab-content' + (idx === 0 ? ' active' : '');
+
+                const textarea = document.createElement('textarea');
+                textarea.value = tab.text;
+                textarea.spellcheck = false;
+                // Сохраняем при вводе (без перерисовки)
+                textarea.addEventListener('input', function(e) {
+                    const idx = tabsData.findIndex(t => t.id === tab.id);
+                    if (idx !== -1) {
+                        tabsData[idx].text = e.target.value;
+                        updateUrlHash(tabsData);
+                    }
+                });
+
+                contentDiv.appendChild(textarea);
+                contentsContainer.appendChild(contentDiv);
+            });
+        }
+
+        // Переключение вкладок
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
+            const content = document.getElementById(tabId);
+            if (btn) btn.classList.add('active');
+            if (content) content.classList.add('active');
+        }
+
+        // Добавить новую вкладку
+        function addTab() {
+            const newId = 'tab' + Date.now();
+            const newName = 'Вкладка ' + (tabsData.length + 1);
+            tabsData.push({ id: newId, name: newName, text: '' });
+            updateUrlHash(tabsData);
+            renderAll();  // перерисовываем, чтобы появилась новая вкладка
+            switchTab(newId);
+        }
+
+        // Удалить вкладку
+        function deleteTab(tabId) {
+            if (tabsData.length <= 1) {
+                alert('Должна остаться хотя бы одна вкладка!');
+                return;
+            }
+            tabsData = tabsData.filter(t => t.id !== tabId);
+            updateUrlHash(tabsData);
+            renderAll();
+            if (tabsData.length > 0) {
+                switchTab(tabsData[0].id);
+            }
+        }
+
+        // Копирование ссылки
+        function copyShareLink() {
+            navigator.clipboard.writeText(window.location.href).then(() => {
+                alert('✅ Ссылка скопирована! Отправь её себе.');
+            }).catch(() => {
+                prompt('Скопируй вручную:', window.location.href);
+            });
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]);
+        }
+
+        // Старт
+        renderAll();
+        // Сразу сохраняем текущее состояние в URL (если загрузились без хеша – появятся пустые вкладки)
+        updateUrlHash(tabsData);
+
+        document.getElementById('addTabBtn').addEventListener('click', addTab);
+        document.getElementById('copyLinkBtn').addEventListener('click', copyShareLink);
+    </script>
+</body>
+</html>
